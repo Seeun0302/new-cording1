@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <title>디바이스 검색</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --border: #e5e7eb;
+      --muted: #6b7280;
+      --bg-head: #f8fafc;
+      --brand: #1a73e8;
+      --radius: 10px;
+      --radius-sm: 8px;
+    }
+
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans KR", sans-serif;
+      margin: 20px;
+      color: #111827;
+    }
+
+
+    h2 { margin: 0 0 12px; }
+
+
+    /* 탭 */
+    .tabs { display: flex; gap: 8px; margin: 12px 0 16px; flex-wrap: wrap; }
+    .tab {
+      padding: 8px 12px; border-radius: var(--radius-sm);
+      border: 1px solid #d1d5db; cursor: pointer; user-select: none;
+      background: #fff;
+    }
+    .tab.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+
+    /* 폼 */
+    form.inline {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px; max-width: 720px;
+    }
+    input[type="text"], select {
+      padding: 12px; border: 1px solid #d0d4d9; border-radius: var(--radius-sm); font-size: 16px;
+    }
+    button {
+      padding: 12px 16px; border: 0; border-radius: var(--radius-sm);
+      cursor: pointer; background: var(--brand); color: #fff; font-weight: 600; font-size: 16px;
+    }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+    .stats { margin: 14px 0 8px; font-weight: 700; }
+    .spinner { display: none; margin-left: 8px; font-size: 14px; color: var(--muted); }
+
+
+    /* 이름 검색 결과: 세로 표(카드) */
+    .cards {
+      display: grid; gap: 12px; grid-template-columns: 1fr; max-width: 780px;
+    }
+    .card {
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; background: #fff;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
+      row-gap: 0; column-gap: 0; width: 100%;
+    }
+    .kv > div {
+      padding: 10px 12px; border-bottom: 1px solid var(--border);
+      font-size: 15px; line-height: 1.35;
+    }
+    .kv > div:nth-child(odd) {
+      background: var(--bg-head); color: #374151; border-right: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .kv > div:nth-last-child(-n+2) { border-bottom: none; }
+    .price { text-align: left; }
+
+
+    .empty { margin-top: 14px; color: var(--muted); }
+
+
+    /* 회사명 검색 결과: 반응형 테이블 */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { border: 1px solid var(--border); padding: 10px 12px; font-size: 14px; }
+    th { background: var(--bg-head); text-align: left; }
+    td.num { text-align: right; }
+
+
+    /* 반응형: 640px 이하 */
+    @media (max-width: 640px) {
+      body { margin: 14px; }
+
+
+      form.inline {
+        grid-template-columns: 1fr;
+      }
+
+
+      .kv {
+        grid-template-columns: 1fr;
+      }
+      .kv > div:nth-child(odd) {
+        border-right: none; border-bottom: 1px solid var(--border);
+      }
+      .kv > div { padding: 10px 10px; }
+      .kv .key { font-size: 14px; }
+
+
+      .cards { max-width: 100%; }
+
+
+      .table-wrap { margin: 0 -6px; padding: 0 6px; }
+      table { min-width: 640px; }
+    }
+  </style>
+</head>
+<body>
+  <h2>디바이스 검색</h2>
+
+
+  <div class="tabs">
+    <div class="tab active" data-target="#panel-name">이름으로 검색</div>
+    <div class="tab" data-target="#panel-company">회사명으로 검색</div>
+  </div>
+
+
+  <!-- 이름 검색 패널 -->
+  <div class="panel active" id="panel-name">
+    <form id="formName" class="inline">
+      <input id="name" name="name" type="text" placeholder="예: 김하늘" autocomplete="off" />
+      <div>
+        <button type="submit" id="btnName">검색</button>
+        <span class="spinner" id="spinName">로딩 중…</span>
+      </div>
+      <div class="hint" style="grid-column: 1 / -1;">* 부분일치 검색 (예: “하늘” → “김하늘” 포함)</div>
+    </form>
+
+
+    <div class="stats" id="statsName" style="display:none;"></div>
+    <div id="emptyName" class="empty" style="display:none;">검색 결과가 없습니다.</div>
+
+
+    <div class="cards" id="cardsName" style="display:none;"></div>
+  </div>
+
+
+  <!-- 회사명 검색 패널 -->
+  <div class="panel" id="panel-company">
+    <form id="formCompany" class="inline" style="grid-template-columns: 1fr auto auto;">
+      <select id="companySelect" name="company" aria-label="회사명 선택">
+        <option value="">회사명 선택</option>
+      </select>
+      <div>
+        <button type="submit" id="btnCompany">검색</button>
+        <span class="spinner" id="spinCompany">로딩 중…</span>
+      </div>
+      <button type="button" id="btnRefreshCompanies" style="background:#6b7280;">목록 새로고침</button>
+      <div class="hint" style="grid-column: 1 / -1;">* 목록은 DB의 회사명(중복 제거)으로 자동 갱신됩니다.</div>
+    </form>
+
+
+    <div class="stats" id="statsCompany" style="display:none;"></div>
+    <div id="emptyCompany" class="empty" style="display:none;">등록된 디바이스가 없습니다.</div>
+
+
+    <div class="table-wrap">
+      <table id="tableCompany" style="display:none;">
+        <thead>
+          <tr>
+            <th>학번</th>
+            <th>이름</th>
+            <th>회사명</th>
+            <th>취득일자</th>
+            <th>분류번호</th>
+            <th>고유번호</th>
+            <th>M0000(뒤 4자리)</th>
+            <th>취득단가</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+
+  <script>
+    const $  = (s) => document.querySelector(s);
+    const $$ = (s) => document.querySelectorAll(s);
+
+
+    function setLoading(btn, spinner, on) {
+      btn.disabled = on;
+      spinner.style.display = on ? 'inline' : 'none';
+    }
+    function formatPrice(v) {
+      const n = Number(v);
+      return isNaN(n) ? (v ?? '') : n.toLocaleString('ko-KR');
+    }
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+
+    /* 탭 전환 */
+    $$('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        $$('.tab').forEach(t => t.classList.remove('active'));
+        $$('.panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        $(tab.dataset.target).classList.add('active');
+      });
+    });
+
+
+    /* 이름 검색 */
+    const formName   = $('#formName');
+    const inputName  = $('#name');
+    const btnName    = $('#btnName');
+    const spinName   = $('#spinName');
+    const statsName  = $('#statsName');
+    const emptyName  = $('#emptyName');
+    const cardsName  = $('#cardsName');
+
+
+    function renderNameRows(rows) {
+      statsName.style.display = 'block';
+      statsName.textContent   = `총 ${rows.length}건`;
+
+
+      if (!rows.length) {
+        emptyName.style.display = 'block';
+        cardsName.style.display = 'none';
+        cardsName.innerHTML     = '';
+        return;
+      }
+      emptyName.style.display = 'none';
+      cardsName.style.display = 'grid';
+
+
+      cardsName.innerHTML = rows.map(r => `
+        <div class="card">
+          <div class="kv">
+            <div class="key">학번</div><div>${r.학번 ?? ''}</div>
+            <div class="key">이름</div><div>${r.이름 ?? ''}</div>
+            <div class="key">회사명</div><div>${r.회사명 ?? ''}</div>
+            <div class="key">취득일자</div><div>${r.취득일자 ?? ''}</div>
+            <div class="key">분류번호</div><div>${r.분류번호 ?? ''}</div>
+            <div class="key">고유번호</div><div>${r.고유번호 ?? ''}</div>
+            <div class="key">M0000(뒤 4자리)</div><div>${r.뒤4자리 ?? ''}</div>
+            <div class="key">취득단가</div><div class="price">${formatPrice(r.취득단가)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+
+    formName.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = inputName.value.trim();
+      statsName.style.display = 'none';
+      emptyName.style.display = 'none';
+      cardsName.style.display = 'none';
+      cardsName.innerHTML     = '';
+
+
+      if (!q) {
+        emptyName.style.display = 'block';
+        emptyName.textContent   = '이름을 입력해 주세요.';
+        return;
+      }
+
+
+      setLoading(btnName, spinName, true);
+      google.script.run
+        .withSuccessHandler((rows) => { renderNameRows(rows); setLoading(btnName, spinName, false); })
+        .withFailureHandler((err) => {
+          setLoading(btnName, spinName, false);
+          emptyName.style.display = 'block';
+          emptyName.textContent   = '오류: ' + (err && err.message ? err.message : err);
+        })
+        .searchByName({ name: q });
+    });
+
+
+    /* 회사명 검색 */
+    const formCompany   = $('#formCompany');
+    const selCompany    = $('#companySelect');
+    const btnCompany    = $('#btnCompany');
+    const spinCompany   = $('#spinCompany');
+    const btnRefresh    = $('#btnRefreshCompanies');
+    const statsCompany  = $('#statsCompany');
+    const emptyCompany  = $('#emptyCompany');
+    const tableCompany  = $('#tableCompany');
+    const tbodyCompany  = $('#tableCompany tbody');
+
+
+    function populateCompanyList(list) {
+      selCompany.innerHTML = '<option value="">회사명 선택</option>' +
+        list.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+    }
+
+
+    function renderCompanyRows(rows) {
+      statsCompany.style.display = 'block';
+      statsCompany.textContent   = `총 ${rows.length}건`;
+
+
+      if (!rows.length) {
+        emptyCompany.style.display = 'block';
+        tableCompany.style.display = 'none';
+        tbodyCompany.innerHTML     = '';
+        return;
+      }
+      emptyCompany.style.display  = 'none';
+      tableCompany.style.display  = 'table';
+
+
+      tbodyCompany.innerHTML = rows.map(r => `
+        <tr>
+          <td>${r.학번 ?? ''}</td>
+          <td>${r.이름 ?? ''}</td>
+          <td>${r.회사명 ?? ''}</td>
+          <td>${r.취득일자 ?? ''}</td>
+          <td>${r.분류번호 ?? ''}</td>
+          <td>${r.고유번호 ?? ''}</td>
+          <td>${r.뒤4자리 ?? ''}</td>
+          <td class="num">${formatPrice(r.취득단가)}</td>
+        </tr>
+      `).join('');
+    }
+
+
+    formCompany.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const company = selCompany.value.trim();
+      statsCompany.style.display = 'none';
+      emptyCompany.style.display = 'none';
+      tableCompany.style.display = 'none';
+      tbodyCompany.innerHTML     = '';
+
+
+      if (!company) {
+        emptyCompany.style.display = 'block';
+        emptyCompany.textContent   = '회사명을 선택해 주세요.';
+        return;
+      }
+
+
+      setLoading(btnCompany, spinCompany, true);
+      google.script.run
+        .withSuccessHandler((rows) => { renderCompanyRows(rows); setLoading(btnCompany, spinCompany, false); })
+        .withFailureHandler((err) => {
+          setLoading(btnCompany, spinCompany, false);
+          emptyCompany.style.display = 'block';
+          emptyCompany.textContent   = '오류: ' + (err && err.message ? err.message : err);
+        })
+        .searchByCompany(company);
+    });
+
+
+    /* 회사명 목록 새로고침 */
+    btnRefresh.addEventListener('click', () => {
+      btnRefresh.disabled = true;
+      btnRefresh.textContent = '갱신 중...';
+      google.script.run
+        .withSuccessHandler((list) => {
+          populateCompanyList(list);
+          btnRefresh.disabled = false;
+          btnRefresh.textContent = '목록 새로고침';
+        })
+        .withFailureHandler((err) => {
+          btnRefresh.disabled = false;
+          btnRefresh.textContent = '목록 새로고침';
+          alert('갱신 실패: ' + (err.message || err));
+        })
+        .getCompanyList();
+    });
+
+
+    /* 초기 로드 */
+    window.addEventListener('load', () => {
+      inputName.focus();
+      google.script.run
+        .withSuccessHandler(populateCompanyList)
+        .withFailureHandler((err) => {
+          selCompany.innerHTML = '<option value="">회사명 목록 로딩 실패</option>';
+          console.error(err);
+        })
+        .getCompanyList();
+    });
+  </script>
+</body>
+</html>
+
+
